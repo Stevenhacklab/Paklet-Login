@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Login</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  body { font-family: Arial; background:#f2f6fb; display:flex; justify-content:center; align-items:center; height:100vh; margin:0; }
+  .card { background:#fff; padding:30px; border-radius:12px; box-shadow:0 8px 30px rgba(20,30,60,0.08); width:320px; text-align:center; }
+  h1 { margin:0 0 12px; font-size:22px; }
+  input { width:100%; padding:10px; margin:8px 0; border-radius:8px; border:1px solid #d6e0f0; }
+  button { width:100%; padding:10px; margin-top:8px; border:none; border-radius:8px; background:#3757f5; color:white; font-weight:600; cursor:pointer; }
+  button.secondary { background:#f1f5fb; color:#1b2a66; }
+  .msg { margin-top:10px; min-height:20px; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Login</h1>
+  <input id="codeInput" placeholder="Enter your code">
+  <button id="loginBtn">Login</button>
+  <button id="signupBtn" class="secondary">Sign up</button>
+  <div class="msg" id="msg"></div>
+</div>
+
+<script>
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbzou7XwdEAWXnUYf2ngioaXs9l8O72U2Ll96R5l4ahBZnrHqRvQ20Y_oGUl9yXUMlkc/exec'; // <-- replace with your deployed Apps Script URL
+const REDIRECT_URL = 'https://sites.google.com/view/paklets/packs';
+
+// Generate a unique device id
+function getDeviceId() {
+  let id = localStorage.getItem('device_id_v1');
+  if (!id) {
+    id = 'd_' + Math.random().toString(36).slice(2,12) + Date.now().toString(36);
+    localStorage.setItem('device_id_v1', id);
+  }
+  return id;
+}
+
+function showMsg(text, error=true) {
+  const el = document.getElementById('msg');
+  el.style.color = error ? '#b02' : '#196b18';
+  el.textContent = text;
+}
+
+async function apiPost(body) {
+  const res = await fetch(GAS_URL, {
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body)
+  });
+  return res.json();
+}
+
+// Auto-login if saved code
+(async function(){
+  const saved = localStorage.getItem('my_saved_code');
+  if (saved) {
+    try {
+      const r = await apiPost({action:'login', code:saved, deviceId:getDeviceId()});
+      if (r.ok) window.location.href = REDIRECT_URL;
+    } catch(e){}
+  }
+})();
+
+// Login button
+document.getElementById('loginBtn').addEventListener('click', async ()=>{
+  const code = document.getElementById('codeInput').value.trim();
+  if (!code) return showMsg('Enter your code');
+  showMsg('Logging in...', false);
+  try {
+    const r = await apiPost({action:'login', code, deviceId:getDeviceId()});
+    if (r.ok) {
+      localStorage.setItem('my_saved_code', r.code);
+      window.location.href = REDIRECT_URL;
+    } else {
+      if (r.error === 'invalid_code') showMsg('Invalid code');
+      else if (r.error === 'banned') showMsg('Account banned');
+      else showMsg('Login failed: ' + r.error);
+    }
+  } catch(e) { showMsg('Network error'); }
+});
+
+// Signup button
+document.getElementById('signupBtn').addEventListener('click', async ()=>{
+  showMsg('Signing up...', false);
+  try {
+    const r = await apiPost({action:'signup', deviceId:getDeviceId()});
+    if (r.ok) {
+      localStorage.setItem('my_saved_code', r.code);
+      window.location.href = REDIRECT_URL;
+    } else {
+      if (r.error === 'device_already_used' && r.code) showMsg('Already signed up. Code: '+r.code);
+      else showMsg('Signup failed: ' + r.error);
+    }
+  } catch(e){ showMsg('Network error'); }
+});
+</script>
+</body>
+</html>
